@@ -1347,6 +1347,87 @@ button.markets-row {
   margin-bottom: 22px;
 }
 
+.notes-tabs {
+  display: flex;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 0 18px;
+  padding: 4px;
+  background: var(--surface-tint);
+  border-radius: 12px;
+}
+
+.notes-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.notes-tab:hover {
+  color: var(--ink);
+}
+
+.notes-tab[aria-selected='true'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(18, 50, 61, 0.08);
+}
+
+.notes-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.notes-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.notes-tab-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+
+.notes-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .notes-form-grid {
   margin-bottom: 12px;
 }
@@ -2250,6 +2331,16 @@ html[data-theme='dark'] .api-note--warn {
 
   .notes-list-filters {
     grid-template-columns: minmax(0, 1fr) minmax(110px, 0.7fr);
+  }
+
+  .notes-tabs {
+    width: 100%;
+  }
+
+  .notes-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 0 10px;
   }
 
   .markets-group h3 {
