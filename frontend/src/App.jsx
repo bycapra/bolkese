@@ -135,6 +135,20 @@ function formatNumber(value) {
   return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 }).format(value)
 }
 
+function formatPercent(value) {
+  return new Intl.NumberFormat('tr-TR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(value))
+}
+
+function assetPnl(asset) {
+  if (isManualCode(asset.code) || asset.avgCost == null || !(asset.amount > 0)) return null
+  const cost = asset.amount * asset.avgCost
+  const pnl = asset.amount * asset.price - cost
+  return { cost, pnl, percent: cost > 0 ? (pnl / cost) * 100 : 0 }
+}
+
 function timeNow(date = new Date()) {
   return new Intl.DateTimeFormat('tr-TR', {
     hour: '2-digit',
@@ -544,6 +558,7 @@ function UpdateAssetModal({ asset, live, onClose, onSave, onDelete }) {
   const [amount, setAmount] = useState(asset.amount)
   const [price, setPrice] = useState(asset.price)
   const [ask, setAsk] = useState(asset.ask ?? asset.price)
+  const [unitCost, setUnitCost] = useState(null)
 
   useEffect(() => {
     if (!live) return
@@ -554,6 +569,11 @@ function UpdateAssetModal({ asset, live, onClose, onSave, onDelete }) {
   const step = amountStep(asset.unit)
   const bid = live ? asset.price : Number(price) || 0
   const total = Math.max(0, Number(amount) || 0) * bid
+  const added = Math.max(0, Number(amount) || 0) - asset.amount
+  const costEditable = added > 0 && !isManualCode(asset.code)
+  const unitCostValue = unitCost ?? (live ? (asset.ask ?? asset.price) : ask)
+  const unitCostValid = Number(unitCostValue) > 0
+  const pnl = assetPnl(asset)
 
   return (
     <Modal onClose={onClose} labelledBy="update-asset-title">
@@ -641,6 +661,30 @@ function UpdateAssetModal({ asset, live, onClose, onSave, onDelete }) {
         </label>
       </div>
 
+      {costEditable && (
+        <label className="price-field cost-field">
+          <span>Eklenen {formatNumber(added)} {asset.unit} için birim maliyet</span>
+          <div className="input-with-suffix">
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={unitCostValue}
+              onChange={(event) => setUnitCost(event.target.value)}
+              aria-label="Birim maliyet Türk lirası"
+              aria-invalid={!unitCostValid}
+              aria-describedby="unit-cost-hint"
+            />
+            <span>₺</span>
+          </div>
+          <small id="unit-cost-hint" className="field-hint">
+            {unitCostValid
+              ? 'Ödediğiniz birim fiyatı girin; varsayılan güncel satış fiyatıdır. Ortalama maliyet bununla hesaplanır.'
+              : 'Birim maliyet sıfırdan büyük olmalı.'}
+          </small>
+        </label>
+      )}
+
       {live && (
         <div className="api-note">
           <RefreshCw size={17} />
@@ -657,6 +701,15 @@ function UpdateAssetModal({ asset, live, onClose, onSave, onDelete }) {
         <strong>{formatTRY(total)}</strong>
       </div>
 
+      {pnl && (
+        <div className="cost-note">
+          <span>Ortalama maliyet {formatTRY(asset.avgCost)} / {asset.unit}</span>
+          <span className={pnl.pnl >= 0 ? 'change-up' : 'change-down'}>
+            {pnl.pnl >= 0 ? '+' : '−'}{formatTRY(Math.abs(pnl.pnl))} (%{formatPercent(pnl.percent)})
+          </span>
+        </div>
+      )}
+
       <div className="modal-actions modal-actions--between">
         <button type="button" className="delete-button" onClick={() => onDelete(asset.id)}>
           <Trash2 size={17} />
@@ -665,11 +718,13 @@ function UpdateAssetModal({ asset, live, onClose, onSave, onDelete }) {
         <button
           type="button"
           className="button button--primary"
+          disabled={costEditable && !unitCostValid}
           onClick={() => onSave(
             asset.id,
             Number(amount) || 0,
             Number(live ? asset.price : price) || 0,
             Number(live ? asset.ask : ask) || 0,
+            costEditable ? Number(unitCostValue) : null,
           )}
         >
           Değişiklikleri kaydet
@@ -701,6 +756,7 @@ function EmptyState({ onAdd }) {
 function AssetCard({ asset, hidden, onOpen }) {
   const Icon = iconMap[asset.icon] || Gem
   const total = asset.amount * asset.price
+  const pnl = assetPnl(asset)
 
   return (
     <button className="asset-card" onClick={() => onOpen(asset)}>
@@ -715,6 +771,14 @@ function AssetCard({ asset, hidden, onOpen }) {
         <span>{formatNumber(asset.amount)} {asset.unit}</span>
       </div>
       <div className="asset-total">{formatTRY(total, hidden)}</div>
+      {pnl && (
+        <div className="asset-pnl">
+          <span>Maliyet {formatTRY(pnl.cost, hidden)}</span>
+          <span className={pnl.pnl >= 0 ? 'change-up' : 'change-down'}>
+            {hidden ? '' : pnl.pnl >= 0 ? '+' : '−'}{formatTRY(Math.abs(pnl.pnl), hidden)} · %{formatPercent(pnl.percent)}
+          </span>
+        </div>
+      )}
       <div className="asset-meta">
         <PricePair bid={asset.price} ask={asset.ask ?? asset.price} hidden={hidden} change={asset.change} />
       </div>
@@ -855,6 +919,19 @@ function Portfolio({ user, onLogout, theme, onToggleTheme }) {
     [assets],
   )
 
+  const costSummary = useMemo(() => {
+    const tracked = assets.filter((asset) => !isManualCode(asset.code) && asset.amount > 0)
+    const known = tracked.map(assetPnl).filter(Boolean)
+    if (!known.length) return null
+    const cost = known.reduce((sum, item) => sum + item.cost, 0)
+    const pnl = known.reduce((sum, item) => sum + item.pnl, 0)
+    return {
+      pnl,
+      percent: cost > 0 ? (pnl / cost) * 100 : 0,
+      partial: known.length < tracked.length,
+    }
+  }, [assets])
+
   const allocation = useMemo(
     () => buildAllocation(assets, symbols, quotes),
     [assets, symbols, quotes],
@@ -881,10 +958,13 @@ function Portfolio({ user, onLogout, theme, onToggleTheme }) {
     }
   }
 
-  const saveAsset = async (id, amount, price, ask) => {
+  const saveAsset = async (id, amount, price, ask, unitCost) => {
     try {
       const current = assets.find((asset) => asset.id === id)
       const payload = { amount }
+      if (unitCost != null && current && amount > current.amount) {
+        payload.unitPrice = unitCost
+      }
       if (current && !isManualCode(current.code) && !quotes.has(current.code)) {
         payload.price = price
         payload.ask = ask
@@ -1076,11 +1156,24 @@ function Portfolio({ user, onLogout, theme, onToggleTheme }) {
             <div className="balance-change">
               {assets.length > 0 ? (
                 <>
-                  <span className={recordedChange >= 0 ? 'balance-pill' : 'balance-pill balance-pill--down'}>
-                    {recordedChange >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
-                    {formatTRY(Math.abs(recordedChange), hidden)}
+                  {costSummary && (
+                    <span className="balance-change-group">
+                      <span className={costSummary.pnl >= 0 ? 'balance-pill' : 'balance-pill balance-pill--down'}>
+                        {costSummary.pnl >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
+                        {formatTRY(Math.abs(costSummary.pnl), hidden)} · %{formatPercent(costSummary.percent)}
+                      </span>
+                      <span>
+                        maliyete göre kâr/zarar{costSummary.partial ? ' (maliyeti bilinenler)' : ''}
+                      </span>
+                    </span>
+                  )}
+                  <span className="balance-change-group">
+                    <span className={recordedChange >= 0 ? 'balance-pill' : 'balance-pill balance-pill--down'}>
+                      {recordedChange >= 0 ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
+                      {formatTRY(Math.abs(recordedChange), hidden)}
+                    </span>
+                    <span>son kayda göre</span>
                   </span>
-                  <span>son kayda göre</span>
                 </>
               ) : (
                 <span>İlk kategorinizi eklediğinizde portföyünüz burada görünecek.</span>

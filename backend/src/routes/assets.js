@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
+import { averageCost, averageCostForAsset, averageCostsForUser } from '../costBasis.js'
 import db from '../db.js'
 import { logAmountChange } from '../logMovement.js'
 import { requireAuth } from '../middleware/requireAuth.js'
@@ -9,7 +10,7 @@ router.use(requireAuth)
 
 const MANUAL_CODES = new Set(['TRY'])
 
-function toAsset(row) {
+function toAsset(row, avgCost = null) {
   return {
     id: row.id,
     name: row.name,
@@ -21,8 +22,17 @@ function toAsset(row) {
     key: row.preset_key,
     price: row.price,
     ask: row.ask,
+    avgCost: MANUAL_CODES.has(row.code) ? (row.amount > 0 ? 1 : null) : avgCost,
     change: 0,
   }
+}
+
+// undefined: alan gönderilmedi; null: geçersiz değer.
+function parseUnitPrice(code, value) {
+  if (MANUAL_CODES.has(code)) return 1
+  if (value == null || value === '') return undefined
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : null
 }
 
 function normalizeCode(value) {
@@ -39,7 +49,10 @@ router.get('/', (req, res) => {
   const rows = db.prepare(`
     SELECT * FROM assets WHERE user_id = ? ORDER BY created_at ASC
   `).all(req.user.id)
-  res.json({ assets: rows.map(toAsset) })
+  const movementsByAsset = averageCostsForUser(db, req.user.id)
+  res.json({
+    assets: rows.map((row) => toAsset(row, averageCost(movementsByAsset.get(row.id) || [], row.amount))),
+  })
 })
 
 router.post('/', (req, res) => {
@@ -64,6 +77,12 @@ router.post('/', (req, res) => {
   const knownUnit = db.prepare('SELECT 1 FROM units WHERE value = ?').get(unit)
   if (!knownUnit) {
     res.status(400).json({ error: 'Geçersiz birim.' })
+    return
+  }
+
+  const unitPrice = parseUnitPrice(code, req.body?.unitPrice)
+  if (unitPrice === null) {
+    res.status(400).json({ error: 'Geçersiz birim maliyet.' })
     return
   }
 
@@ -101,12 +120,13 @@ router.post('/', (req, res) => {
       unit: record.unit,
       previousAmount: 0,
       nextAmount: record.amount,
+      unitPrice: unitPrice ?? null,
       createdAt: record.created_at,
     })
   })
   createAsset(row)
 
-  res.status(201).json({ asset: toAsset(row) })
+  res.status(201).json({ asset: toAsset(row, averageCostForAsset(db, row.user_id, row.id, row.amount)) })
 })
 
 router.patch('/:id', (req, res) => {
@@ -123,6 +143,12 @@ router.patch('/:id', (req, res) => {
   const amount = req.body?.amount == null
     ? existing.amount
     : Math.max(0, Number(req.body.amount) || 0)
+
+  const unitPrice = parseUnitPrice(existing.code, req.body?.unitPrice)
+  if (unitPrice === null) {
+    res.status(400).json({ error: 'Geçersiz birim maliyet.' })
+    return
+  }
 
   let price = existing.price
   let ask = existing.ask
@@ -150,13 +176,17 @@ router.patch('/:id', (req, res) => {
       unit: existing.unit,
       previousAmount: existing.amount,
       nextAmount: amount,
+      unitPrice: unitPrice ?? null,
       createdAt: updatedAt,
     })
   })
   updateAsset()
 
   res.json({
-    asset: toAsset({ ...existing, amount, price, ask, updated_at: updatedAt }),
+    asset: toAsset(
+      { ...existing, amount, price, ask, updated_at: updatedAt },
+      averageCostForAsset(db, req.user.id, existing.id, amount),
+    ),
   })
 })
 

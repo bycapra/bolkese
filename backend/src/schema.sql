@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS movements (
   direction TEXT NOT NULL,
   quantity REAL NOT NULL,
   balance REAL NOT NULL,
+  unit_price REAL,
   created_at TEXT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE SET NULL

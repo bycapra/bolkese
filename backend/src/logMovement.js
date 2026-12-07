@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 
 const insertSql = `
   INSERT INTO movements (
-    id, user_id, asset_id, name, code, unit, direction, quantity, balance, created_at
+    id, user_id, asset_id, name, code, unit, direction, quantity, balance, unit_price, created_at
   ) VALUES (
-    @id, @user_id, @asset_id, @name, @code, @unit, @direction, @quantity, @balance, @created_at
+    @id, @user_id, @asset_id, @name, @code, @unit, @direction, @quantity, @balance, @unit_price, @created_at
   )
 `
 
@@ -16,6 +16,7 @@ export function logAmountChange(db, {
   unit,
   previousAmount,
   nextAmount,
+  unitPrice = null,
   createdAt,
 }) {
   const delta = nextAmount - previousAmount
@@ -31,6 +32,7 @@ export function logAmountChange(db, {
     direction: delta > 0 ? 'in' : 'out',
     quantity: Math.abs(delta),
     balance: nextAmount,
+    unit_price: unitPrice,
     created_at: createdAt,
   })
 }

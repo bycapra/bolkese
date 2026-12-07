@@ -2,7 +2,7 @@
 
 ## 1. Kapsam ve kaynaklar
 
-BolKese; altın, döviz, Türk lirası ve özel varlık kategorilerini takip eden Türkçe bir portföy uygulamasıdır. Kayıt, giriş, çıkış, kullanıcıya ait varlık yönetimi, portföy özeti ve piyasa fiyatları bulunur. Arayüzdeki “kategori”, veritabanındaki `Asset` kaydıdır; ayrı `Portfolio`, `Category` veya `Transaction` tablosu yoktur.
+BolKese; altın, döviz, Türk lirası ve özel varlık kategorilerini takip eden Türkçe bir portföy uygulamasıdır. Kayıt, giriş, çıkış, kullanıcıya ait varlık yönetimi, portföy özeti ve piyasa fiyatları bulunur. Arayüzdeki “kategori”, veritabanındaki `Asset` kaydıdır; ayrı `Portfolio` veya `Category` tablosu yoktur. Miktar değişiklikleri `movements` tablosunda tutulur; bu tablo alış/satış emri veya işlem defteri değil, miktar farkı kaydıdır. Kullanıcı notları için ayrıca `notes` tablosu vardır.
 
 - İşe ilgili kaynak dosyalarını ve mevcut değişiklikleri inceleyerek başla; kullanıcı değişikliklerini koru.
 - Mevcut davranışı kaynak koddan doğrula. `README.md` çalıştırma, `skills.md` tasarım için yardımcı kaynaktır.
@@ -34,6 +34,9 @@ Kesin bağımlılık sürümleri için ilgili `package-lock.json` dosyasını ok
 | `backend/src/auth.js` | JWT imzalama/doğrulama, cookie oluşturma/silme |
 | `backend/src/middleware/requireAuth.js` | Cookie/token doğrulama, DB'den kullanıcı yükleme, `req.user` |
 | `backend/src/routes/auth.js`, `backend/src/routes/assets.js` | İstek doğrulama, auth ve kullanıcıya bağlı CRUD |
+| `backend/src/logMovement.js` | Miktar değişikliğini (ve varsa birim fiyatı) `movements` tablosuna yazma |
+| `backend/src/costBasis.js` | Hareketlerden ağırlıklı ortalama maliyet (`avgCost`) hesaplama |
+| `backend/src/routes/movements.js` | Kullanıcının miktar hareketlerini filtreleyerek okuma |
 | `backend/src/routes/lookups.js` | `units` / `symbols` okuma |
 | `backend/src/seedLookups.js` | Açılışta birim ve 66 altinapi sembolü + TRY doldurma |
 | `backend/src/db.js`, `backend/src/schema.sql` | SQLite bağlantısı, başlangıç şeması ve indeks |
@@ -63,9 +66,26 @@ E-posta trim edilir ve küçük harfe çevrilir. Kayıtta ad en az 2, şifre en 
 
 Bir kullanıcı birden fazla varlığa sahiptir. `user_id` üzerinde `idx_assets_user` indeksi vardır. Kullanıcı/kod çiftinde unique kısıtı yoktur; aynı kodun tek kaydı olduğunu varsayma.
 
-API nesnesi `{ id, name, code, unit, amount, icon, color, key, price, ask, change }` biçimindedir. `preset_key`, API'de `key` olur; `user_id` ve zaman damgaları dışarı verilmez. Backend `change: 0` döndürür; piyasa değişimi frontend'de hesaplanır, DB sütunu değildir.
+API nesnesi `{ id, name, code, unit, amount, icon, color, key, price, ask, avgCost, change }` biçimindedir. `preset_key`, API'de `key` olur; `user_id` ve zaman damgaları dışarı verilmez. Backend `change: 0` döndürür; piyasa değişimi frontend'de hesaplanır, DB sütunu değildir. `avgCost` de DB sütunu değildir; her yanıtta `movements` kayıtlarından hesaplanır, bilinmiyorsa `null` olur.
 
 Yeni oluşturmada `code` `symbols` tablosunda, `unit` `units` tablosunda olmalıdır. Mevcut kayıtlara FK yoktur; eski `VAR` / `TL` satırları durur.
+
+### Movement / `movements`
+
+| Alan | SQLite tanımı |
+| --- | --- |
+| `id` | `TEXT PRIMARY KEY`; backend UUID üretir |
+| `user_id` | `TEXT NOT NULL`; `users(id)` foreign key, `ON DELETE CASCADE` |
+| `asset_id` | Nullable `TEXT`; `assets(id)` foreign key, `ON DELETE SET NULL` |
+| `name`, `code`, `unit` | `TEXT NOT NULL`; hareket anındaki varlık bilgisinin kopyası |
+| `direction` | `TEXT NOT NULL`; `in` (ekleme) veya `out` (çıkarma) |
+| `quantity`, `balance` | `REAL NOT NULL`; mutlak miktar farkı ve hareket sonrası bakiye |
+| `unit_price` | Nullable `REAL`; kullanıcının girdiği birim maliyet, TRY için `1` |
+| `created_at` | `TEXT NOT NULL`; ISO zaman damgası |
+
+Hareketler oluşturma ve `PATCH` ile aynı transaction içinde, yalnızca miktar değiştiğinde yazılır. Silmede hareket yazılmaz. `(user_id, created_at)` üzerinde `idx_movements_user_created` indeksi vardır. API nesnesi `{ id, assetId, name, code, unit, direction, quantity, balance, unitPrice, createdAt }` biçimindedir.
+
+`unit_price` sonradan eklenen bir sütundur: `db.js`, şema çalıştıktan sonra `PRAGMA table_info` ile kontrol edip eksikse `ALTER TABLE movements ADD COLUMN unit_price REAL` uygular. Bu sütundan önceki satırlarda değer `NULL` kalır.
 
 ### Unit / `units`
 
@@ -98,6 +118,8 @@ Uygulama açılışında `seedLookups` `INSERT OR REPLACE` ile 3 birim, 66 altin
 - Canlı fiyat bulunan veya TRY olan varlıkların fiyat alanları arayüzde kilitlenir. Canlı fiyat bulunamadığında uygun akışlarda manuel alış/satış girilebilir. Bu UI kilidini backend yetkilendirmesi gibi değerlendirme.
 - `change`, hook açılırken okunan yerel bid snapshot'ına göre yüzde farktır. Snapshot boşsa ilk başarılı sonuç karşılaştırma tabanı olur; bu taban hook boyunca sabit kalır. Her başarılı yenileme sonraki açılış için snapshot yazar.
 - `recordedChange` mevcutta `sum(amount * price * ((change || 0) / 100))` ile hesaplanır ve “son kayda göre” gösterilir. Bunu günlük getiri, tarihsel portföy performansı veya gerçekleşmiş kâr/zarar olarak sunma.
+- `avgCost` ağırlıklı ortalama maliyettir: fiyatlı `in` hareketi maliyeti artırır; `out` hareketi ortalamayı değiştirmeden maliyetten düşer; miktar sıfıra inince hesap sıfırlanır. Mevcut pozisyonda fiyatı olmayan bir `in` varsa veya hareket toplamı `amount` ile uyuşmuyorsa `avgCost` `null` olur; tahmini değer üretme. TRY için `avgCost`, miktar varsa `1`'dir.
+- Maliyete göre kâr/zarar frontend'de `amount * price - amount * avgCost` ile hesaplanır ve gerçekleşmemiş kâr/zarardır. TRY ve `avgCost` değeri `null` olan varlıklar portföy toplamına katılmaz; arayüz bu durumda “maliyeti bilinenler” notunu gösterir. Bunu gerçekleşmiş kâr/zarar veya vergi hesabı olarak sunma.
 - Türkçe içerik, `tr-TR` sayı/zaman biçimi ve `TRY` para birimini koru. Para gösterimi en fazla 2, miktar gösterimi en fazla 4 ondalık kullanır; gösterim yuvarlamasını saklanan veriye uygulama.
 
 ## 5. API ve güvenlik
@@ -112,10 +134,12 @@ Uygulama açılışında `seedLookups` `INSERT OR REPLACE` ile 3 birim, 66 altin
 | `GET /api/lookups` | `requireAuth` ile `{ units, symbols }` |
 | `GET /api/assets` | Kullanıcının kayıtları, oluşturulma sırasıyla `{ assets }` |
 | `POST /api/assets` | Yeni kayıt → 201, `{ asset }`; sahiplik `req.user.id` üzerinden atanır; geçersiz kod/birim 400 |
-| `PATCH /api/assets/:id` | `amount`, `price`, `ask` güncelleme → `{ asset }` |
+| `PATCH /api/assets/:id` | `amount`, `price`, `ask` ve isteğe bağlı `unitPrice` → `{ asset }`; `unitPrice` pozitif sayı değilse 400 |
 | `DELETE /api/assets/:id` | Silme → `{ ok: true }` |
+| `GET /api/movements` | İsteğe bağlı `from`, `to`, `assetId`, `direction` filtreleriyle, yeniden eskiye `{ movements }` |
 
 - `PATCH` genel metadata düzenleme endpoint'i değildir; mevcutta ad/kod/birim/ikon/renk düzenlemez.
+- `unitPrice` gönderilmezse hareket `unit_price: NULL` ile yazılır. Arayüz yalnızca miktar arttığında ve kod TRY değilken birim maliyet ister; varsayılan değer güncel satış fiyatıdır. Canlı fiyatlı varlıklarda DB'deki `price` güncel değildir, maliyet için kullanılmamalıdır.
 - Varlık route'larının tamamı `requireAuth` ile korunur. Listelemede kullanıcı filtresini, oluştururken sunucudan sahip atamayı, güncelleme/silmede sahiplik kontrolünü koru. Mevcut update/delete: bulunamazsa 404, başka kullanıcıya aitse 403; oturumsuz erişim 401'dir.
 - SQL sorgularında parametre bağlama kullan; kullanıcı girdisini SQL metnine birleştirme. Güncelleme/silmede `id` ve `user_id` koşullarını koru.
 - JWT'nin `sub` alanı kullanıcı ID'sidir; token ömrü 7 gündür. `bolkese_token` cookie'si HttpOnly, SameSite=Lax, path=/ ve 7 günlük maxAge ile oluşturulur. Ortak frontend istemcisi `credentials: 'include'` kullanır.

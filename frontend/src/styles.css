@@ -581,8 +581,9 @@ input:focus-visible {
 
 .balance-change {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 10px 22px;
   margin-top: 15px;
   color: #88a3a6;
   font-size: 0.78rem;
@@ -602,6 +603,13 @@ input:focus-visible {
 .balance-pill--down {
   color: #ff9298;
   background: rgba(212,87,96,0.14);
+}
+
+.balance-change-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
 .balance-side {
@@ -1035,6 +1043,17 @@ input:focus-visible {
   color: var(--ink);
   font: 700 1.35rem/1.2 'Manrope', sans-serif;
   letter-spacing: -0.035em;
+}
+
+.asset-pnl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .asset-meta {
@@ -1522,10 +1541,10 @@ button.markets-row {
 .reports-head,
 .reports-row {
   display: grid;
-  grid-template-columns: minmax(120px, 0.9fr) minmax(0, 1.3fr) minmax(72px, 0.6fr) minmax(80px, 0.6fr) minmax(110px, 0.8fr) minmax(90px, 0.7fr);
+  grid-template-columns: minmax(120px, 0.9fr) minmax(0, 1.3fr) minmax(72px, 0.6fr) minmax(80px, 0.6fr) minmax(110px, 0.8fr) minmax(100px, 0.8fr) minmax(90px, 0.7fr);
   gap: 12px;
   align-items: center;
-  min-width: 720px;
+  min-width: 840px;
   padding: 12px 4px;
   border-bottom: 1px solid var(--line-soft);
 }
@@ -1926,6 +1945,28 @@ html[data-theme='dark'] .api-note--warn {
   font: 700 1.05rem 'Manrope', sans-serif;
 }
 
+.field-hint {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.price-field input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.cost-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 10px;
+  padding: 0 4px;
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .modal-actions--between {
   justify-content: space-between;
 }
@@ -2134,6 +2175,11 @@ html[data-theme='dark'] .api-note--warn {
     align-items: flex-start;
     flex-direction: column;
     gap: 7px;
+  }
+
+  /* Mutlak konumlu mini grafik ve senkron satırı için alt boşluk bırak. */
+  .balance-content {
+    padding-bottom: 84px;
   }
 
   .balance-side {

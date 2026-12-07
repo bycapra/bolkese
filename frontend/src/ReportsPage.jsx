@@ -7,6 +7,15 @@ function formatQuantity(value) {
   return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 }).format(value)
 }
 
+function formatUnitPrice(value) {
+  if (value == null) return '—'
+  return new Intl.NumberFormat('tr-TR', {
+    style: 'currency',
+    currency: 'TRY',
+    maximumFractionDigits: 2,
+  }).format(value)
+}
+
 function formatDateTime(value) {
   return new Intl.DateTimeFormat('tr-TR', {
     dateStyle: 'short',
@@ -35,7 +44,7 @@ function exportFileName(date = new Date()) {
 
 function exportMovements(rows) {
   const csv = toCsv(
-    ['Tarih', 'Kategori', 'Kod', 'Birim', 'Yön', 'Miktar', 'Bakiye'],
+    ['Tarih', 'Kategori', 'Kod', 'Birim', 'Yön', 'Miktar', 'Birim fiyat', 'Bakiye'],
     rows.map((movement) => [
       formatDateTime(movement.createdAt),
       movement.name,
@@ -43,6 +52,7 @@ function exportMovements(rows) {
       movement.unit,
       movement.direction === 'in' ? 'Ekleme' : 'Çıkarma',
       formatQuantity(movement.quantity),
+      formatUnitPrice(movement.unitPrice),
       formatQuantity(movement.balance),
     ]),
   )
@@ -202,6 +212,7 @@ export default function ReportsPage({ assets }) {
             <span>Kod</span>
             <span>Yön</span>
             <span>Miktar</span>
+            <span>Birim fiyat</span>
             <span>Bakiye</span>
           </div>
           {rows.map((movement) => {
@@ -220,6 +231,7 @@ export default function ReportsPage({ assets }) {
                 <span className={incoming ? 'change-up' : 'change-down'}>
                   {incoming ? '+' : '−'}{formatQuantity(movement.quantity)} {movement.unit}
                 </span>
+                <span>{formatUnitPrice(movement.unitPrice)}</span>
                 <span>{formatQuantity(movement.balance)} {movement.unit}</span>
               </div>
             )

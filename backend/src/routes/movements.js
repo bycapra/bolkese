@@ -15,6 +15,7 @@ function toMovement(row) {
     direction: row.direction,
     quantity: row.quantity,
     balance: row.balance,
+    unitPrice: row.unit_price,
     createdAt: row.created_at,
   }
 }
